@@ -100,6 +100,26 @@ export const mockCatalogPerformanceMetricsArtifact = (
   ...partial,
 });
 
+export const mockHardwareConfigurationArtifact = (
+  name: string,
+  replicas: number,
+  latency?: number,
+): CatalogPerformanceMetricsArtifact =>
+  mockCatalogPerformanceMetricsArtifact({
+    customProperties: {
+      config_id: { metadataType: ModelRegistryMetadataType.STRING, string_value: name },
+      hardware_configuration: {
+        metadataType: ModelRegistryMetadataType.STRING,
+        string_value: name,
+      },
+      replicas: { metadataType: ModelRegistryMetadataType.INT, int_value: String(replicas) },
+      ttft_p90:
+        latency === undefined
+          ? undefined
+          : { metadataType: ModelRegistryMetadataType.DOUBLE, double_value: latency },
+    },
+  });
+
 export const mockCatalogModelArtifactList = (
   partial?: Partial<CatalogModelArtifact>,
 ): CatalogArtifactList => ({

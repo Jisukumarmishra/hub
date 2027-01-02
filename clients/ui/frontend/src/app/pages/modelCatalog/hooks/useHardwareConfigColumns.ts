@@ -17,24 +17,17 @@ import {
   HARDWARE_CONFIG_COLUMNS_STORAGE_KEY,
 } from '~/app/pages/modelCatalog/components/HardwareConfigurationTableColumns';
 
-/** Controlled sort props for the Table component */
-export type ControlledTableSortProps = {
-  sortIndex: number;
-  sortDirection: 'asc' | 'desc';
-  onSortIndexChange: (index: number) => void;
-  onSortDirectionChange: (direction: 'asc' | 'desc') => void;
-};
-
 type UseHardwareConfigColumnsResult = {
   /** Final columns to render in the table (sticky + visible managed columns) */
   columns: HardwareConfigColumn[];
   /** Result from useManageColumns hook, to be passed directly to ManageColumnsModal */
   manageColumnsResult: UseManageColumnsResult<CatalogPerformanceMetricsArtifact>;
-  /**
-   * Lifted sort state.
-   * Simplified by reusing the interface we'll use for the Table assertion.
-   */
-  sortState: ControlledTableSortProps & { sortColumnField: string | null };
+  sortState: {
+    sortColumn?: HardwareConfigColumn;
+    sortDirection: 'asc' | 'desc';
+    setSortField: (field: string) => void;
+    setSortDirection: (direction: 'asc' | 'desc') => void;
+  };
 };
 
 /**
@@ -66,7 +59,7 @@ export const useHardwareConfigColumns = (
   const prevLatencyFieldRef = React.useRef<LatencyMetricFieldName | undefined>(undefined);
 
   // sort state
-  const [sortColumnField, setSortColumnField] = React.useState<string | null>(null);
+  const [sortField, setSortField] = React.useState<string>();
   const [sortDirection, setSortDirection] = React.useState<'asc' | 'desc'>('asc');
 
   // Separate sticky columns (always visible) from manageable columns
@@ -127,35 +120,20 @@ export const useHardwareConfigColumns = (
 
     manageColumnsResult.setVisibleColumnIds(updatedIds);
 
-    setSortColumnField(activePropertyKey);
+    setSortField(activePropertyKey);
     setSortDirection('asc');
   }, [activeLatencyField, manageColumnsResult, stickyColumns, manageableColumns]);
 
-  const sortState = React.useMemo(() => {
-    const sortIndex =
-      sortColumnField !== null ? columns.findIndex((col) => col.field === sortColumnField) : -1;
-
-    // Translate sortIndex back to sortColumnField when Table calls the callback
-    const onSortIndexChange = (index: number) => {
-      if (index >= 0 && index < columns.length) {
-        setSortColumnField(columns[index].field);
-      } else {
-        setSortColumnField(null);
-      }
-    };
-
-    return {
-      sortIndex,
-      sortDirection,
-      sortColumnField,
-      onSortIndexChange,
-      onSortDirectionChange: setSortDirection,
-    };
-  }, [sortColumnField, sortDirection, columns]);
+  const sortColumn = columns.find((column) => column.field === sortField);
+  React.useEffect(() => {
+    if (sortField && !sortColumn) {
+      setSortField(undefined);
+    }
+  }, [sortField, sortColumn]);
 
   return {
     columns,
     manageColumnsResult,
-    sortState,
+    sortState: { sortColumn, sortDirection, setSortField, setSortDirection },
   };
 };

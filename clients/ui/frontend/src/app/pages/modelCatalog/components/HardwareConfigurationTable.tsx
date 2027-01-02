@@ -1,5 +1,10 @@
 import * as React from 'react';
-import { DashboardEmptyTableView, Table, ManageColumnsModal } from 'mod-arch-shared';
+import {
+  DashboardEmptyTableView,
+  TableBase,
+  ManageColumnsModal,
+  getTableColumnSort,
+} from 'mod-arch-shared';
 import { Button, Spinner } from '@patternfly/react-core';
 import { ColumnsIcon } from '@patternfly/react-icons';
 import { InnerScrollContainer } from '@patternfly/react-table';
@@ -7,10 +12,7 @@ import { CatalogPerformanceMetricsArtifact } from '~/app/modelCatalogTypes';
 import { ModelCatalogContext } from '~/app/context/modelCatalog/ModelCatalogContext';
 import { getActiveLatencyFieldName } from '~/app/pages/modelCatalog/utils/modelCatalogUtils';
 import { SortOrder } from '~/concepts/modelCatalog/const';
-import {
-  useHardwareConfigColumns,
-  ControlledTableSortProps,
-} from '~/app/pages/modelCatalog/hooks/useHardwareConfigColumns';
+import { useHardwareConfigColumns } from '~/app/pages/modelCatalog/hooks/useHardwareConfigColumns';
 import HardwareConfigurationTableRow from './HardwareConfigurationTableRow';
 import HardwareConfigurationFilterToolbar from './HardwareConfigurationFilterToolbar';
 
@@ -37,26 +39,34 @@ const HardwareConfigurationTable: React.FC<HardwareConfigurationTableProps> = ({
   const {
     columns,
     manageColumnsResult,
-    sortState: {
-      sortIndex,
-      sortDirection,
-      sortColumnField,
-      onSortIndexChange,
-      onSortDirectionChange,
-    },
+    sortState: { sortColumn, sortDirection, setSortField, setSortDirection },
   } = useHardwareConfigColumns(activeLatencyField);
 
+  const orderBy = sortColumn?.sortValueType
+    ? `${sortColumn.field}.${sortColumn.sortValueType}`
+    : undefined;
   React.useEffect(() => {
-    if (sortColumnField === null) {
+    if (!orderBy) {
       onSortChange?.({});
       return;
     }
 
     onSortChange?.({
-      orderBy: sortColumnField,
+      orderBy,
       sortOrder: sortDirection === 'asc' ? SortOrder.ASC : SortOrder.DESC,
     });
-  }, [onSortChange, sortColumnField, sortDirection]);
+  }, [onSortChange, orderBy, sortDirection]);
+
+  // The API orders stored metrics before pagination. Only replicas and total RPS
+  // are calculated after pagination and need to be sorted on the loaded rows.
+  const rows = React.useMemo(() => {
+    const compare = sortColumn?.sortable;
+    if (!sortColumn || typeof compare !== 'function') {
+      return performanceArtifacts;
+    }
+    const direction = sortDirection === 'asc' ? 1 : -1;
+    return performanceArtifacts.toSorted((a, b) => direction * compare(a, b, sortColumn.field));
+  }, [performanceArtifacts, sortColumn, sortDirection]);
 
   if (isLoading) {
     return <Spinner size="lg" />;
@@ -86,33 +96,23 @@ const HardwareConfigurationTable: React.FC<HardwareConfigurationTableProps> = ({
     />
   );
 
-  const hasActiveSort = sortColumnField !== null && sortIndex >= 0;
-
-  // Keep callbacks wired for sort interactions, but only control index/direction when active.
-  const controlledSortProps: Partial<ControlledTableSortProps> = hasActiveSort
-    ? {
-        sortIndex,
-        sortDirection,
-        onSortIndexChange,
-        onSortDirectionChange,
-      }
-    : {
-        onSortIndexChange,
-        onSortDirectionChange,
-      };
-
   return (
     <>
       {toolbarContent}
       <InnerScrollContainer>
-        <Table
+        <TableBase
           data-testid="hardware-configuration-table"
           variant="compact"
-          data={performanceArtifacts}
+          data={rows}
           columns={columns}
           onClearFilters={handleClearFilters}
-          {...(hasActiveSort ? { defaultSortColumn: sortIndex } : {})}
-          {...controlledSortProps}
+          getColumnSort={getTableColumnSort({
+            columns,
+            sortField: sortColumn?.field,
+            sortDirection,
+            setSortField,
+            setSortDirection,
+          })}
           emptyTableView={<DashboardEmptyTableView onClearFilters={handleClearFilters} />}
           rowRenderer={(artifact: CatalogPerformanceMetricsArtifact) => (
             <HardwareConfigurationTableRow
